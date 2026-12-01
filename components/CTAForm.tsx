@@ -72,7 +72,16 @@ export default function CTAForm() {
   useEffect(() => () => { const widgetId = turnstileWidgetIdRef.current; if (widgetId) window.turnstile?.remove?.(widgetId); }, []);
 
   function clearFieldError(fieldName: FieldName) { setErrors((current) => { if (!current[fieldName] && !current.form) return current; const next = { ...current }; delete next[fieldName]; delete next.form; return next; }); }
-  function handleFieldChange(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) { const fieldName = event.currentTarget.dataset.field as FieldName; if (requiredFields.includes(fieldName as RequiredFieldName)) setRequiredValues((current) => ({ ...current, [fieldName]: event.currentTarget.value })); clearFieldError(fieldName); }
+  function handleFieldChange(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    const fieldName = event.currentTarget.dataset.field as FieldName;
+    const value = event.currentTarget.value;
+
+    if (requiredFields.includes(fieldName as RequiredFieldName)) {
+      setRequiredValues((current) => ({ ...current, [fieldName]: value }));
+    }
+
+    clearFieldError(fieldName);
+  }
   function handleNativeInvalid(event: FormEvent<HTMLFormElement>) { const field = event.target as HTMLInputElement | HTMLTextAreaElement; const name = field.dataset.field as FieldName | undefined; if (!name) return; const message = field.validity.valueMissing ? 'This field is required.' : field.validity.typeMismatch ? 'Enter a valid value.' : field.validity.tooShort ? 'Please enter at least 2 characters.' : field.validationMessage; setErrors((current) => ({ ...current, [name]: message })); }
 
   function validateForm(formElement: HTMLFormElement) {
