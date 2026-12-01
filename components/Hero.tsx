@@ -26,7 +26,7 @@ export default function Hero() {
             width={1024}
             height={1536}
             fetchPriority="high"
-            className="aspect-[4/3] h-auto w-full object-cover object-center"
+            className="block h-auto w-full object-contain"
           />
         </div>
       </div>

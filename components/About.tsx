@@ -2,14 +2,14 @@ export default function About() {
   return (
     <section id="about" className="section-shell anchor-section" aria-labelledby="about-heading">
       <div className="glass grid overflow-hidden rounded-[2rem] md:grid-cols-[minmax(0,.92fr)_minmax(0,1.08fr)]">
-        <div className="min-w-0 overflow-hidden md:self-stretch">
+        <div className="about-visual min-w-0 overflow-hidden md:self-stretch">
           <img
             src="/images/hero-aaditya.webp"
             alt="Aaditya Dahal working at his desk"
             width={1541}
             height={1021}
             loading="lazy"
-            className="block aspect-[4/3] h-auto w-full object-cover object-center md:h-full md:aspect-auto"
+            className="about-visual-image"
           />
         </div>
         <div className="min-w-0 p-7 sm:p-10 md:px-8 md:py-8 lg:px-10 lg:py-10 xl:px-12">

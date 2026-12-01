@@ -20,13 +20,16 @@ Import this repository into Vercel and keep the detected Next.js defaults. Add t
 
 - `RESEND_API_KEY`: server-only Resend API key.
 - `CONSULTATION_FROM_EMAIL`: sender using a domain verified in Resend.
-- `CONSULTATION_TO_EMAIL`: recipient for consultation requests (defaults to `adtiyadahal964@gmail.com`).
+- Consultation notifications are delivered to `adtiyadahal964@gmail.com` after a verified Flodesk submission.
+- `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: public Cloudflare Turnstile site key.
+- `TURNSTILE_SECRET_KEY`: server-only Cloudflare Turnstile secret key. Never prefix this value with `NEXT_PUBLIC_`.
+- `TURNSTILE_EXPECTED_HOSTNAME`: set to `inquiry.aadityadahal1.com.np` for Production.
 
 Vercel will install dependencies and run `npm run build` automatically. Do not prefix any of these variables with `NEXT_PUBLIC_`.
 
 ## Consultation form
 
-The consultation form posts directly to the configured Flodesk inline form. Its Flodesk form ID is `6afc66a255c0e21c9329e9e0`, which adds subscribers to the assigned segment and starts its workflow. The existing landing-page layout is retained while the following data is sent to Flodesk:
+The consultation form uses a two-stage flow: it validates the details, displays Cloudflare Turnstile, and then asks the visitor to confirm. The server validates Turnstile before forwarding to the configured Flodesk form (`6afc66a255c0e21c9329e9e0`), which adds subscribers to the assigned segment and starts its workflow. If Flodesk is temporarily unavailable, the server attempts to retain the lead through the existing Resend notification configuration. The thank-you page appears only after one of those deliveries succeeds. The existing field mapping is retained:
 
 - Full Name
 - Email Address
