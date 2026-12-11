@@ -1,7 +1,7 @@
 type ConsultationRequest = { fullName?: unknown; email?: unknown; businessName?: unknown; phoneNumber?: unknown; url?: unknown; businessChallenge?: unknown; honey?: unknown; turnstileToken?: unknown; submissionId?: unknown; submittedAt?: unknown };
 type TurnstileVerification = { success?: boolean; action?: string; hostname?: string; 'error-codes'?: string[] };
 
-const FLODESK_SUBMISSION_URL = 'https://form.flodesk.com/forms/6b1b9ee80ef47052feeb70e0/submit';
+const FLODESK_SUBMISSION_URL = 'https://form.flodesk.com/forms/6b1c48608404649470300fb4/submit';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SUBMISSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NOTIFICATION_RECIPIENT = 'adtiyadahal964@gmail.com';
