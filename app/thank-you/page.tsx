@@ -24,7 +24,7 @@ export default function ThankYouPage() {
           </p>
         </div>
 
-        <section className="mt-8 sm:mt-10" aria-labelledby="welcome-video-heading">
+        <section className="mt-4 sm:mt-6" aria-labelledby="welcome-video-heading">
           <div className="mx-auto mb-6 max-w-2xl text-center">
             <p className="eyebrow">Your next step</p>
             <h2 id="welcome-video-heading" className="mt-3 text-[clamp(1.85rem,4vw,2.75rem)] font-semibold leading-tight tracking-[-.045em]">A Quick Message from Me</h2>
