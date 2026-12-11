@@ -1,7 +1,7 @@
 type ConsultationRequest = { fullName?: unknown; email?: unknown; businessName?: unknown; phoneNumber?: unknown; url?: unknown; businessChallenge?: unknown; honey?: unknown; turnstileToken?: unknown; submissionId?: unknown; submittedAt?: unknown };
 type TurnstileVerification = { success?: boolean; action?: string; hostname?: string; 'error-codes'?: string[] };
 
-const FLODESK_SUBMISSION_URL = 'https://form.flodesk.com/forms/6afc66a255c0e21c9329e9e0/submit';
+const FLODESK_SUBMISSION_URL = 'https://form.flodesk.com/forms/6b1b9ee80ef47052feeb70e0/submit';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SUBMISSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NOTIFICATION_RECIPIENT = 'adtiyadahal964@gmail.com';
@@ -50,7 +50,7 @@ async function sendNotificationEmail(values: Record<string, string>, submissionI
   const apiKey = process.env.RESEND_API_KEY; const sender = process.env.CONSULTATION_FROM_EMAIL; const emailApiUrl = process.env.RESEND_API_URL || 'https://api.resend.com/emails';
   if (!apiKey || !sender) return false;
   const fallbackNotice = fallback ? '<p style="color:#92400e">Flodesk could not be reached, so this lead was retained by email.</p>' : '';
-  const html = `<div style="font-family:Arial,sans-serif;color:#111827;line-height:1.5"><h1 style="font-size:22px">New consultation request</h1>${fallbackNotice}<table style="border-collapse:collapse;width:100%;max-width:680px">${row('Submission date and time', formatSubmissionDate(submittedAt))}${row('Full Name', values.firstName)}${row('Email Address', values.email)}${row('Phone / WhatsApp Number', values['fields.phoneWhatsappNumber'])}${row('Business Name', values['fields.businessName'])}${row('Website or Social Media Link', values['fields.websiteOrSocialMediaLink'])}${row('Business challenge / message', values['fields.anythingYouWantToSay'])}</table></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;color:#111827;line-height:1.5"><h1 style="font-size:22px">New consultation request</h1>${fallbackNotice}<table style="border-collapse:collapse;width:100%;max-width:680px">${row('Submission date and time', formatSubmissionDate(submittedAt))}${row('Full Name', values.firstName)}${row('Email Address', values.email)}${row('Phone / WhatsApp Number', values['fields.phoneWhatsappNumber'])}${row('Business Name', values['fields.businessName'])}${row('Website or Social Media Link', values['fields.websiteOrSocialMediaLink'])}${row('Business challenge / message', values['fields.brieflyDescribeYourMainBusinessChallenge'])}</table></div>`;
   try {
     const response = await fetch(emailApiUrl, { method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `consultation-${fallback ? 'fallback' : 'notification'}-${submissionId}` }, body: JSON.stringify({ from: sender, to: [NOTIFICATION_RECIPIENT], reply_to: values.email, subject: `New consultation request from ${values.firstName}`, html }), signal: AbortSignal.timeout(12_000) });
     if (!response.ok) { console.error('Consultation notification email was rejected.', { status: response.status, providerRequestId: response.headers.get('x-request-id') }); return false; }
@@ -68,13 +68,13 @@ export async function POST(request: Request) {
   const fullName = text(body.fullName, 120); const email = text(body.email, 254).toLowerCase(); const businessName = text(body.businessName, 160); const phoneNumber = text(body.phoneNumber, 40); const url = text(body.url, 500); const businessChallenge = text(body.businessChallenge, 1000); const honey = text(body.honey, 200); const turnstileToken = text(body.turnstileToken, 2048); const submissionId = text(body.submissionId, 36); const submittedAt = text(body.submittedAt, 40);
   if (honey) return Response.json({ success: true });
   const digits = phoneNumber.replace(/\D/g, '');
-  if (fullName.length < 2 || businessName.length < 2 || !EMAIL_PATTERN.test(email) || digits.length < 7 || digits.length > 15) return Response.json({ success: false, message: 'Please complete all required fields with valid information.' }, { status: 400 });
+  if (fullName.length < 2 || !EMAIL_PATTERN.test(email) || digits.length < 7 || digits.length > 15) return Response.json({ success: false, message: 'Please complete all required fields with valid information.' }, { status: 400 });
   if (url) try { const parsed = new URL(url); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error(); } catch { return Response.json({ success: false, message: 'Please enter a complete website address.' }, { status: 400 }); }
   if (!turnstileToken) return Response.json({ success: false, code: 'captcha-invalid', message: 'Please complete the security check before continuing.' }, { status: 400 });
   if (!SUBMISSION_ID_PATTERN.test(submissionId) || Number.isNaN(Date.parse(submittedAt))) return Response.json({ success: false, message: 'Invalid submission data.' }, { status: 400 });
   const captcha = await verifyTurnstile(turnstileToken, request);
   if (!captcha.valid) return Response.json({ success: false, code: captcha.code, message: captcha.message }, { status: captcha.status });
-  const values = { firstName: fullName, email, 'fields.businessName': businessName, 'fields.phoneWhatsappNumber': phoneNumber, 'fields.websiteOrSocialMediaLink': url, 'fields.anythingYouWantToSay': businessChallenge, confirm_email_address: '' };
+  const values = { firstName: fullName, email, 'fields.businessName': businessName, 'fields.phoneWhatsappNumber': phoneNumber, 'fields.websiteOrSocialMediaLink': url, 'fields.brieflyDescribeYourMainBusinessChallenge': businessChallenge, confirm_email_address: '' };
   try {
     await forwardToFlodesk(values);
     if (await sendNotificationEmail(values, submissionId, submittedAt)) return Response.json({ success: true });
