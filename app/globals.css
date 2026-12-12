@@ -67,8 +67,11 @@ button, input, textarea, select { font: inherit; }
 .consultation-field { display: block; min-width: 0; }
 .landing-consultation-form .field { min-height: 3rem; border-radius: 12px; padding: .78rem .9rem; }
 .landing-consultation-form .field-textarea { min-height: 7rem; resize: vertical; }
-.field-error { display: block; min-height: 1.15rem; margin-top: .35rem; color: #c84e4e; font-size: .76rem; font-weight: 700; line-height: 1.4; }
-.dark .field-error { color: #ff8c8c; }
+.landing-consultation-form .fd-form-feedback { display: none; margin-top: .35rem; color: #c84e4e; font-size: .76rem; font-weight: 700; line-height: 1.4; }
+.landing-consultation-form .fd-has-error .fd-form-feedback { display: block; }
+.landing-consultation-form .fd-form-success, .landing-consultation-form .fd-form-error { display: none; }
+.consultation-form-shimmer.fd-has-success .fd-form-content { display: none; }
+.consultation-form-shimmer.fd-has-success .fd-form-success, .consultation-form-shimmer.fd-has-error .fd-form-error { display: block; }
 .form-success-message, .form-error-message { border-radius: 14px; padding: .85rem 1rem; font-size: .84rem; line-height: 1.55; }
 .form-success-message { border: 1px solid rgb(34 197 94 / .32); background: rgb(34 197 94 / .1); color: #166534; }
 .dark .form-success-message { color: #bbf7d0; }
@@ -76,13 +79,6 @@ button, input, textarea, select { font: inherit; }
 .dark .form-error-message { color: #fecaca; }
 .consultation-submit { min-height: 3.5rem; width: 100%; padding: .8rem 1.5rem; }
 .consultation-submit:disabled { cursor: wait; opacity: .62; transform: none; }
-.turnstile-step { display: grid; gap: .8rem; border: 1px solid var(--line); border-radius: 14px; background: var(--accent-soft); padding: 1rem; }
-.turnstile-title { color: var(--ink); font-family: var(--font-ui), sans-serif; font-size: .9rem; font-weight: 800; }
-.turnstile-copy, .turnstile-status { margin-top: .15rem; color: var(--muted); font-size: .79rem; line-height: 1.5; }
-.turnstile-status-success { color: #167443; font-weight: 700; }
-.dark .turnstile-status-success { color: #9ee6b5; }
-.turnstile-widget { min-height: 65px; max-width: 100%; overflow: hidden; }
-.turnstile-widget iframe { max-width: 100%; }
 .form-privacy-note { margin: -.35rem 0 0; color: var(--muted); font-size: .78rem; line-height: 1.55; text-align: center; }
 .field-label { display: flex; min-height: 1.5rem; align-items: center; margin-bottom: .5rem; font-size: .875rem; font-weight: 700; }
 .field-help { display: block; margin-top: .4rem; color: var(--muted); font-size: .75rem; line-height: 1.5; }

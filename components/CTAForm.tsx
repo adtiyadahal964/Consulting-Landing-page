@@ -1,132 +1,142 @@
 'use client';
 
-import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect } from 'react';
 
-const requiredFields = ['fullName', 'email', 'phoneNumber'] as const;
-const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+const FLODESK_FORM_ID = '6b1c48608404649470300fb4';
+const FLODESK_FORM_ACTION = `https://form.flodesk.com/forms/${FLODESK_FORM_ID}/submit`;
+const FLODESK_CONFIG = 'eyJ0cmlnZ2VyIjp7Im1vZGUiOiJpbW1lZGlhdGVseSIsInZhbHVlIjowfSwib25TdWNjZXNzIjp7Im1vZGUiOiJyZWRpcmVjdCIsIm1lc3NhZ2UiOiIiLCJyZWRpcmVjdFVybCI6Imh0dHBzOi8vaW5xdWlyeS5hYWRpdHlhZGFoYWwxLmNvbS5ucC90aGFuay15b3UvIn0sImNvaSI6ZmFsc2UsInNob3dGb3JSZXR1cm5WaXNpdG9ycyI6dHJ1ZSwibm90aWZpY2F0aW9uIjpmYWxzZSwiZ2RwciI6eyJhY2NlcHRzTWFya2V0aW5nIjpmYWxzZSwicHJpdmFjeVBvbGljeSI6eyJlbmFibGVkIjpmYWxzZSwibWFuZGF0b3J5IjpmYWxzZX19LCJ0cmFja2luZ0NvbmZpZyI6eyJtZXRhUGl4ZWxJZCI6IiIsImNvb2tpZUJhbm5lckVuYWJsZWQiOmZhbHNlLCJnb29nbGVBbmFseXRpY3NJZCI6IiJ9fQ==';
 
-type RequiredFieldName = (typeof requiredFields)[number];
-type FieldName = RequiredFieldName | 'businessName' | 'url' | 'businessChallenge';
-type Errors = Partial<Record<FieldName | 'form', string>>;
-type RequiredValues = Record<RequiredFieldName, string>;
-type FormStage = 'details' | 'verification';
-type VerificationState = 'idle' | 'loading' | 'pending' | 'verified' | 'error' | 'expired';
-type TurnstileOptions = { sitekey: string; action: string; theme: 'auto'; size: 'flexible'; callback: (token: string) => void; 'error-callback': () => boolean; 'expired-callback': () => void; 'timeout-callback': () => void };
-type TurnstileApi = { render: (container: HTMLElement, options: TurnstileOptions) => string; reset: (widgetId?: string) => void; remove?: (widgetId: string) => void };
+type FlodeskQueue = ((command: string, options: { formId: string; rootEl: string }) => void) & {
+  q?: unknown[][];
+};
 
-declare global { interface Window { turnstile?: TurnstileApi; } }
+declare global {
+  interface Window {
+    fd?: FlodeskQueue;
+    FlodeskObject?: string;
+  }
+}
 
-const initialRequiredValues: RequiredValues = { fullName: '', email: '', phoneNumber: '' };
+function OptionalBadge() {
+  return <span className="optional-badge">Optional</span>;
+}
 
-function OptionalBadge() { return <span className="optional-badge">Optional</span>; }
-function FieldError({ name, message }: { name: FieldName; message?: string }) { return message ? <span id={`${name}-error`} role="alert" className="field-error">{message}</span> : null; }
+function ensureFlodeskLoader() {
+  if (window.fd) return;
 
-function loadTurnstile() {
-  if (window.turnstile) return Promise.resolve(window.turnstile);
-  return new Promise<TurnstileApi>((resolve, reject) => {
-    const existing = document.getElementById('cloudflare-turnstile') as HTMLScriptElement | null;
-    const script = existing ?? document.createElement('script');
-    const loaded = () => window.turnstile ? resolve(window.turnstile) : reject(new Error('Turnstile did not initialize.'));
-    script.addEventListener('load', loaded, { once: true });
-    script.addEventListener('error', () => reject(new Error('Turnstile could not be loaded.')), { once: true });
-    if (!existing) {
-      script.id = 'cloudflare-turnstile'; script.async = true; script.defer = true;
-      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      document.head.appendChild(script);
-    }
-  });
+  const queue: FlodeskQueue = (command, options) => {
+    queue.q ??= [];
+    queue.q.push([command, options]);
+  };
+
+  window.FlodeskObject = 'fd';
+  window.fd = queue;
+
+  const version = `?v=${Math.floor(Date.now() / (120 * 1000)) * 60}`;
+  const moduleScript = document.createElement('script');
+  moduleScript.async = true;
+  moduleScript.type = 'module';
+  moduleScript.src = `https://assets.flodesk.com/universal.mjs${version}`;
+  moduleScript.dataset.flodeskLoader = 'module';
+
+  const legacyScript = document.createElement('script');
+  legacyScript.async = true;
+  legacyScript.noModule = true;
+  legacyScript.src = `https://assets.flodesk.com/universal.js${version}`;
+  legacyScript.dataset.flodeskLoader = 'legacy';
+
+  document.head.append(moduleScript, legacyScript);
 }
 
 export default function CTAForm() {
-  const [requiredValues, setRequiredValues] = useState<RequiredValues>(initialRequiredValues);
-  const [errors, setErrors] = useState<Errors>({});
-  const [stage, setStage] = useState<FormStage>('details');
-  const [verificationState, setVerificationState] = useState<VerificationState>('idle');
-  const [turnstileToken, setTurnstileToken] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [submissionAccepted, setSubmissionAccepted] = useState(false);
-  const turnstileContainerRef = useRef<HTMLDivElement>(null);
-  const turnstileWidgetIdRef = useRef<string | undefined>(undefined);
-  const submissionIdRef = useRef<string | undefined>(undefined);
-  const submittedAtRef = useRef<string | undefined>(undefined);
-  const completedRequiredFields = useMemo(() => requiredFields.filter((field) => requiredValues[field].trim()).length, [requiredValues]);
-
   useEffect(() => {
-    if (stage !== 'verification' || !turnstileContainerRef.current || !turnstileSiteKey || turnstileWidgetIdRef.current) return;
-    let active = true;
-    setVerificationState('loading');
-    loadTurnstile().then((turnstile) => {
-      if (!active || !turnstileContainerRef.current) return;
-      turnstileWidgetIdRef.current = turnstile.render(turnstileContainerRef.current, {
-        sitekey: turnstileSiteKey, action: 'consultation', theme: 'auto', size: 'flexible',
-        callback: (token) => { if (!active) return; setTurnstileToken(token); setVerificationState('verified'); setErrors((current) => ({ ...current, form: undefined })); },
-        'expired-callback': () => { if (!active) return; setTurnstileToken(''); setVerificationState('expired'); setErrors((current) => ({ ...current, form: 'The security check expired. Please complete it again.' })); window.turnstile?.reset(turnstileWidgetIdRef.current); },
-        'timeout-callback': () => { if (!active) return; setTurnstileToken(''); setVerificationState('pending'); setErrors((current) => ({ ...current, form: 'The security check timed out. Please try it again.' })); turnstile.reset(turnstileWidgetIdRef.current); },
-        'error-callback': () => { if (!active) return true; setTurnstileToken(''); setVerificationState('error'); setErrors((current) => ({ ...current, form: 'The security check could not be loaded. Please refresh the page and try again.' })); return true; },
-      });
-      setVerificationState('pending');
-    }).catch(() => { if (!active) return; setVerificationState('error'); setErrors((current) => ({ ...current, form: 'The security check could not be loaded. Please refresh the page and try again.' })); });
-    return () => { active = false; };
-  }, [stage]);
+    const root = document.querySelector<HTMLElement>(`.ff-${FLODESK_FORM_ID}`);
+    if (!root || root.dataset.flodeskInitialized === 'true') return;
 
-  useEffect(() => () => { const widgetId = turnstileWidgetIdRef.current; if (widgetId) window.turnstile?.remove?.(widgetId); }, []);
+    ensureFlodeskLoader();
+    window.fd?.('form:handle', {
+      formId: FLODESK_FORM_ID,
+      rootEl: `.ff-${FLODESK_FORM_ID}`,
+    });
+    root.dataset.flodeskInitialized = 'true';
+  }, []);
 
-  function clearFieldError(fieldName: FieldName) { setErrors((current) => { if (!current[fieldName] && !current.form) return current; const next = { ...current }; delete next[fieldName]; delete next.form; return next; }); }
-  function handleFieldChange(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
-    const fieldName = event.currentTarget.dataset.field as FieldName;
-    const value = event.currentTarget.value;
+  return (
+    <div
+      className={`consultation-form-shimmer ff-${FLODESK_FORM_ID}`}
+      data-ff-el="root"
+      data-ff-version="3"
+      data-ff-type="inline"
+      data-ff-name="inlineNoImage"
+      data-ff-stage="default"
+    >
+      <div data-ff-el="config" data-ff-config={FLODESK_CONFIG} hidden />
+      <form
+        action={FLODESK_FORM_ACTION}
+        method="post"
+        data-ff-el="form"
+        className="landing-consultation-form"
+      >
+        <div className="fd-form-content" data-ff-el="content">
+          <div className="form-progress">
+            <p>Fields marked <span className="text-red-500">*</span> are required.</p>
+          </div>
 
-    if (requiredFields.includes(fieldName as RequiredFieldName)) {
-      setRequiredValues((current) => ({ ...current, [fieldName]: value }));
-    }
+          <div className="consultation-field-grid" data-ff-el="fields">
+          <label className="consultation-field consultation-field-half fd-form-group">
+            <span className="field-label">Full Name <span className="text-red-500">*</span></span>
+            <input className="field fd-form-control" name="firstName" type="text" autoComplete="name" maxLength={255} placeholder="Enter your full name" required />
+            <span className="fd-form-feedback" aria-live="polite" />
+          </label>
 
-    clearFieldError(fieldName);
-  }
-  function handleNativeInvalid(event: FormEvent<HTMLFormElement>) { const field = event.target as HTMLInputElement | HTMLTextAreaElement; const name = field.dataset.field as FieldName | undefined; if (!name) return; const message = field.validity.valueMissing ? 'This field is required.' : field.validity.typeMismatch ? 'Enter a valid value.' : field.validity.tooShort ? 'Please enter at least 2 characters.' : field.validationMessage; setErrors((current) => ({ ...current, [name]: message })); }
+          <label className="consultation-field consultation-field-half fd-form-group">
+            <span className="field-label flex-wrap gap-2">Business Name <OptionalBadge /></span>
+            <input className="field fd-form-control" name="fields.businessName" type="text" autoComplete="organization" maxLength={255} placeholder="Enter your business name" />
+            <span className="fd-form-feedback" aria-live="polite" />
+          </label>
 
-  function validateForm(formElement: HTMLFormElement) {
-    const formData = new FormData(formElement); const nextErrors: Errors = {};
-    const fullName = String(formData.get('firstName') ?? '').trim(); const businessName = String(formData.get('fields.businessName') ?? '').trim(); const email = String(formData.get('email') ?? '').trim(); const phoneNumber = String(formData.get('fields.phoneWhatsappNumber') ?? '').trim(); const url = String(formData.get('fields.websiteOrSocialMediaLink') ?? '').trim();
-    if (fullName.length < 2) nextErrors.fullName = 'Enter your full name.';
-    if (!email) nextErrors.email = 'Enter your email address.'; else if (!/^\S+@\S+\.\S+$/.test(email)) nextErrors.email = 'Enter a valid email address.';
-    const digits = phoneNumber.replace(/\D/g, ''); if (!phoneNumber) nextErrors.phoneNumber = 'Enter your phone or WhatsApp number.'; else if (digits.length < 7 || digits.length > 15) nextErrors.phoneNumber = 'Enter a valid number with your country code.';
-    if (url) try { const parsed = new URL(url); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error(); } catch { nextErrors.url = 'Use a complete address beginning with http:// or https://.'; }
-    setErrors(nextErrors); return { formData, nextErrors };
-  }
-  function focusFirstInvalid(form: HTMLFormElement, nextErrors: Errors) { const name = Object.keys(nextErrors)[0] as FieldName | undefined; if (!name) return false; window.requestAnimationFrame(() => form.querySelector<HTMLElement>(`[data-field="${name}"]`)?.focus()); return true; }
-  function resetVerification(message: string) { setTurnstileToken(''); setVerificationState('pending'); window.turnstile?.reset(turnstileWidgetIdRef.current); setErrors((current) => ({ ...current, form: message })); }
+          <label className="consultation-field fd-form-group">
+            <span className="field-label">Email Address <span className="text-red-500">*</span></span>
+            <input className="field fd-form-control" name="email" type="email" autoComplete="email" maxLength={255} placeholder="you@example.com" required />
+            <span className="fd-form-feedback" aria-live="polite" />
+          </label>
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (submitting || submissionAccepted) return;
-    const form = event.currentTarget; const { formData, nextErrors } = validateForm(form); if (focusFirstInvalid(form, nextErrors)) return;
-    if (stage === 'details') { if (!turnstileSiteKey) { setErrors({ form: 'The security check is not configured yet. Please try again shortly.' }); return; } setStage('verification'); setErrors({}); return; }
-    if (!turnstileToken || verificationState !== 'verified') { setErrors({ form: 'Please complete the security check before continuing.' }); return; }
-    setSubmitting(true); setErrors({});
-    try {
-      submissionIdRef.current ??= crypto.randomUUID();
-      submittedAtRef.current ??= new Date().toISOString();
-      const response = await fetch('/api/consultation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fullName: formData.get('firstName'), businessName: formData.get('fields.businessName'), email: formData.get('email'), phoneNumber: formData.get('fields.phoneWhatsappNumber'), url: formData.get('fields.websiteOrSocialMediaLink'), businessChallenge: formData.get('fields.brieflyDescribeYourMainBusinessChallenge'), honey: formData.get('confirm_email_address'), turnstileToken, submissionId: submissionIdRef.current, submittedAt: submittedAtRef.current }) });
-      const result = await response.json().catch(() => null) as { success?: boolean; accepted?: boolean; message?: string; code?: string } | null;
-      if (!response.ok || !result?.success) { if (result?.accepted) { setSubmissionAccepted(true); setErrors({ form: result.message ?? 'Your request was received, but the email notification could not be delivered. Please do not submit it again.' }); } else if (result?.code === 'captcha-expired' || result?.code === 'captcha-invalid') resetVerification(result.message ?? 'The security check expired. Please complete it again.'); else setErrors({ form: result?.message ?? 'Your request could not be sent. Please try again shortly—your details are still here.' }); return; }
-      window.location.assign('/thank-you/');
-    } catch { setErrors({ form: 'Your request could not be sent. Please check your connection and try again—your details are still here.' }); }
-    finally { setSubmitting(false); }
-  }
+          <label className="consultation-field fd-form-group">
+            <span className="field-label">Phone / WhatsApp Number <span className="text-red-500">*</span></span>
+            <input className="field fd-form-control" name="fields.phoneWhatsappNumber" type="tel" autoComplete="tel" inputMode="tel" maxLength={255} placeholder="+977 98XXXXXXXX" required />
+            <span className="field-help">Include your country code.</span>
+            <span className="fd-form-feedback" aria-live="polite" />
+          </label>
 
-  return <div className="consultation-form-shimmer"><form onInvalidCapture={handleNativeInvalid} onSubmit={handleSubmit} className="landing-consultation-form" aria-busy={submitting}>
-    <div className="form-progress"><p>Fields marked <span className="text-red-500">*</span> are required.</p><p aria-live="polite">{completedRequiredFields} of {requiredFields.length} required fields complete</p></div>
-    <div className="consultation-field-grid">
-      <label className="consultation-field consultation-field-half"><span className="field-label">Full Name <span className="text-red-500">*</span></span><input className="field" name="firstName" data-field="fullName" type="text" autoComplete="name" minLength={2} placeholder="Enter your full name" required onChange={handleFieldChange} aria-invalid={Boolean(errors.fullName)} aria-describedby={errors.fullName ? 'fullName-error' : undefined} /><FieldError name="fullName" message={errors.fullName} /></label>
-      <label className="consultation-field consultation-field-half"><span className="field-label flex-wrap gap-2">Business Name <OptionalBadge /></span><input className="field" name="fields.businessName" data-field="businessName" type="text" autoComplete="organization" placeholder="Enter your business name" onChange={handleFieldChange} aria-invalid={Boolean(errors.businessName)} aria-describedby={errors.businessName ? 'businessName-error' : undefined} /><FieldError name="businessName" message={errors.businessName} /></label>
-      <label className="consultation-field"><span className="field-label">Email Address <span className="text-red-500">*</span></span><input className="field" name="email" data-field="email" type="email" autoComplete="email" placeholder="you@example.com" required onChange={handleFieldChange} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'email-error' : undefined} /><FieldError name="email" message={errors.email} /></label>
-      <label className="consultation-field"><span className="field-label">Phone / WhatsApp Number <span className="text-red-500">*</span></span><input className="field" name="fields.phoneWhatsappNumber" data-field="phoneNumber" type="tel" autoComplete="tel" inputMode="tel" pattern="[0-9+()\\s-]{7,}" placeholder="+977 98XXXXXXXX" required onChange={handleFieldChange} aria-invalid={Boolean(errors.phoneNumber)} aria-describedby={errors.phoneNumber ? 'phoneNumber-help phoneNumber-error' : 'phoneNumber-help'} /><span id="phoneNumber-help" className="field-help">Include your country code.</span><FieldError name="phoneNumber" message={errors.phoneNumber} /></label>
-      <label className="consultation-field"><span className="field-label flex-wrap gap-2">Website or Social Media Link <OptionalBadge /></span><input className="field" name="fields.websiteOrSocialMediaLink" data-field="url" type="url" inputMode="url" placeholder="https://yourwebsite.com" onChange={handleFieldChange} aria-invalid={Boolean(errors.url)} aria-describedby={errors.url ? 'url-help url-error' : 'url-help'} /><span id="url-help" className="field-help">Share a website or social profile if available.</span><FieldError name="url" message={errors.url} /></label>
-      <label className="consultation-field"><span className="field-label flex-wrap gap-2">Briefly Describe Your Main Business Challenge <OptionalBadge /></span><textarea className="field field-textarea" name="fields.brieflyDescribeYourMainBusinessChallenge" data-field="businessChallenge" rows={3} maxLength={1000} placeholder="Tell me briefly what is getting in the way of your business growth" onChange={handleFieldChange} aria-describedby="businessChallenge-help" /><span id="businessChallenge-help" className="field-help">A short overview is enough—we can discuss the details during the call.</span></label>
+          <label className="consultation-field fd-form-group">
+            <span className="field-label flex-wrap gap-2">Website or Social Media Link <OptionalBadge /></span>
+            <input className="field fd-form-control" name="fields.websiteOrSocialMediaLink" type="url" inputMode="url" maxLength={255} placeholder="https://yourwebsite.com" />
+            <span className="field-help">Share a website or social profile if available.</span>
+            <span className="fd-form-feedback" aria-live="polite" />
+          </label>
+
+          <label className="consultation-field fd-form-group">
+            <span className="field-label flex-wrap gap-2">Briefly Describe Your Main Business Challenge <OptionalBadge /></span>
+            <textarea className="field field-textarea fd-form-control" name="fields.brieflyDescribeYourMainBusinessChallenge" rows={3} maxLength={255} placeholder="Tell me briefly what is getting in the way of your business growth" />
+            <span className="field-help">A short overview is enough—we can discuss the details during the call.</span>
+            <span className="fd-form-feedback" aria-live="polite" />
+          </label>
+          </div>
+
+          <input type="text" name="confirm_email_address" className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+
+          <button type="submit" data-ff-el="submit" className="primary-button consultation-submit fd-btn">
+            Book My Free Consultation
+          </button>
+
+          <p className="form-privacy-note">Your information will be sent securely to AADITYA CREATIVES through Flodesk.</p>
+        </div>
+
+        <div className="fd-form-success" data-ff-el="success" aria-live="polite">
+          <p className="form-success-message">Your request was received. Redirecting you now…</p>
+        </div>
+        <div className="fd-form-error form-error-message" data-ff-el="error" role="alert" aria-live="assertive" />
+      </form>
     </div>
-    <input type="text" name="confirm_email_address" className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
-    {stage === 'verification' && <section className="turnstile-step" aria-labelledby="security-check-heading"><div><p id="security-check-heading" className="turnstile-title">Security check</p><p className="turnstile-copy">Complete this quick verification to protect your request.</p></div><div ref={turnstileContainerRef} className="turnstile-widget" aria-live="polite" />{verificationState === 'loading' && <p className="turnstile-status">Loading security check…</p>}{verificationState === 'verified' && <p className="turnstile-status turnstile-status-success">Security check complete. You can now send your request.</p>}</section>}
-    {errors.form && <p role="alert" className="form-error-message">{errors.form}</p>}
-    {stage === 'details' ? <button type="submit" disabled={submitting || submissionAccepted} className="primary-button consultation-submit">Book My Free Consultation</button> : verificationState === 'verified' ? <button type="submit" disabled={submitting || submissionAccepted} className="primary-button consultation-submit">{submitting ? 'Sending Your Request…' : submissionAccepted ? 'Request Received' : 'Confirm & Continue'}</button> : null}
-    <p className="form-privacy-note">Your information will only be used to respond to your consultation request.</p>
-  </form></div>;
+  );
 }
